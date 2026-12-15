@@ -128,5 +128,7 @@ flowchart LR
 تمثل هذه النسخة أساساً برمجياً قابلاً للتوسع والاختبار، ويتطلب اعتمادها في بيئة إنتاج فعلية معايرةً عملية على الكاميرا والإضاءة وخط العمل الخاص بكل جهة.
 
 ### للتواصل وطلب التخصيص أو فرص العمل
-للاستفسار عن تخصيص المنظومة أو مناقشة فرص العمل والتعاون البرمجي، يمكنك التواصل عبر حساب GitHub:
-[ahmad10mohammdtr-oss](https://github.com/ahmad10mohammdtr-oss)
+للاستفسار عن تخصيص المنظومة أو مناقشة فرص العمل والتعاون البرمجي، يمكنك التواصل عبر:
+- **GitHub:** [ahmad10mohammdtr-oss](https://github.com/ahmad10mohammdtr-oss)
+- **Instagram:** [@YOUR_INSTAGRAM_USERNAME](https://instagram.com/z2_ax1)
+- **WhatsApp:** [https://wa.me/963XXXXXXXXX](https://wa.me/+963 985422438) *(أو الرقم: +963 XX XXX XXXX)*
