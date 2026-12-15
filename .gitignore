@@ -1,26 +1,34 @@
-# Python
+# Python / Virtual Environments / Cache
 __pycache__/
 *.py[cod]
+*$py.class
+*.egg-info/
 .venv/
 venv/
-*.egg-info/
+env/
+.pytest_cache/
 
-# Environment & Secrets
+# Environment & OS files
 .env
 .env.local
+.DS_Store
+Thumbs.db
 
 # Next.js / Node
 node_modules/
 .next/
 out/
+dist/
+*.tsbuildinfo
 
 # Storage & Media (keep folder structure only)
+storage/qc_platform.db
+storage/qc_platform.db-journal
+storage/qc_platform.db-wal
 storage/defects/*
 !storage/defects/.gitkeep
-*.mp4
-*.avi
-*.pt
-*.onnx
+storage/samples/*
+!storage/samples/.gitkeep
 
 # IDE
 .vscode/

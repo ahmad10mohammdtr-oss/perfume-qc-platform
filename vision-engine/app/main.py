@@ -1,89 +1,160 @@
+from __future__ import annotations
+
+import os
 from pathlib import Path
+from typing import Iterable, Tuple
+
+import cv2
 import numpy as np
 
 from app.clients.api_client import InspectionAPIClient
-from app.evaluators.defect_evaluator import DefectEvaluator, InspectionInput
-from app.evaluators.snapshot_saver import DefectSnapshotSaver
-from app.trackers.roi_tracker import InspectionROI
+from app.vision.opencv_analyzer import (
+    BBox,
+    OpenCVBottleAnalyzer,
+    create_synthetic_bottle_frame,
+)
+
+FILL_MIN = 92.0
+FILL_MAX = 98.0
+CAP_MAX_DEG = 3.0
+LABEL_MAX_DEG = 2.5
 
 
-def main() -> None:
-    roi = InspectionROI(x_min=200, y_min=50, x_max=800, y_max=650, trigger_x=500)
-    evaluator = DefectEvaluator()
-    api_client = InspectionAPIClient(base_url="http://127.0.0.1:8000")
+def evaluate_measurements(
+    fill_level_pct: float, cap_angle_deg: float, label_angle_deg: float
+) -> Tuple[str, list[str]]:
+    defects: list[str] = []
 
-    defects_dir = Path(__file__).resolve().parents[2] / "storage" / "defects"
-    snapshot_saver = DefectSnapshotSaver(output_dir=defects_dir)
+    if fill_level_pct < FILL_MIN:
+        defects.append("UNDERFILLED")
+    elif fill_level_pct > FILL_MAX:
+        defects.append("OVERFILLED")
 
-    line_id = "LINE-01"
-    batch_id = "BATCH-001"
+    if abs(cap_angle_deg) > CAP_MAX_DEG:
+        defects.append("MISALIGNED_CAP")
 
-    frames = [
-        (
-            101,
-            502.0,
-            300.0,
-            (460, 150, 540, 450),
-            InspectionInput(
-                fill_level_pct=95.2,
-                cap_present=True,
-                cap_angle_deg=1.1,
-                label_present=True,
-                label_angle_deg=0.8,
-            ),
-        ),
-        (
-            102,
-            510.0,
-            300.0,
-            (470, 150, 550, 450),
-            InspectionInput(
-                fill_level_pct=89.5,
-                cap_present=True,
-                cap_angle_deg=4.5,
-                label_present=True,
-                label_angle_deg=1.0,
-            ),
-        ),
-    ]
+    if abs(label_angle_deg) > LABEL_MAX_DEG:
+        defects.append("MISALIGNED_LABEL")
 
-    for track_id, cx, cy, bbox, sample in frames:
-        if roi.should_inspect(track_id=track_id, cx=cx, cy=cy):
-            decision = evaluator.evaluate(sample)
-            snapshot_path = None
+    status = "PASSED" if not defects else "REJECTED"
+    return status, defects
 
-            if decision.status == "REJECTED":
-                dummy_frame = np.full((720, 1280, 3), 235, dtype=np.uint8)
-                snapshot_path = snapshot_saver.save_annotated_snapshot(
-                    frame=dummy_frame,
-                    batch_id=batch_id,
-                    track_id=track_id,
-                    bbox=bbox,
-                    defects=decision.defects,
+
+def iter_frames_from_source(
+    source_path: str | None,
+) -> Iterable[Tuple[int, np.ndarray, BBox]]:
+    """
+    يدعم قراءة صورة واحدة (.jpg/.png) أو فيديو عبر cv2.VideoCapture،
+    أو يولّد إطارات اختبار إذا لم يُحدَّد مصدر خارجي.
+    """
+    if source_path:
+        path = Path(source_path)
+        ext = path.suffix.lower()
+
+        if ext in {".jpg", ".jpeg", ".png", ".bmp", ".webp"}:
+            frame = cv2.imread(str(path))
+            if frame is None:
+                raise FileNotFoundError(f"تعذر قراءة الصورة عبر OpenCV: {path}")
+            h, w = frame.shape[:2]
+            default_bbox: BBox = (
+                int(w * 0.25),
+                int(h * 0.10),
+                int(w * 0.75),
+                int(h * 0.90),
+            )
+            yield 101, frame, default_bbox
+            return
+
+        cap = cv2.VideoCapture(0 if source_path == "0" else str(path))
+        if not cap.isOpened():
+            raise RuntimeError(f"تعذر فتح مصدر الفيديو عبر OpenCV: {source_path}")
+        try:
+            track_id = 101
+            frame_idx = 0
+            while True:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                frame_idx += 1
+                if frame_idx % 5 != 1:
+                    continue
+                h, w = frame.shape[:2]
+                default_bbox: BBox = (
+                    int(w * 0.25),
+                    int(h * 0.10),
+                    int(w * 0.75),
+                    int(h * 0.90),
                 )
+                yield track_id, frame, default_bbox
+                track_id += 1
+        finally:
+            cap.release()
+        return
 
-            api_res = api_client.send_inspection(
-                line_id=line_id,
-                batch_id=batch_id,
-                bottle_track_id=track_id,
-                status=decision.status,
-                defects=decision.defects,
-                fill_level_pct=sample.fill_level_pct,
-                cap_angle_deg=sample.cap_angle_deg,
-                label_angle_deg=sample.label_angle_deg,
-                snapshot_path=snapshot_path,
-            )
+    scenarios = [
+        (101, create_synthetic_bottle_frame(fill_ratio=0.95, cap_tilt_deg=0.5, label_tilt_deg=-0.4)),
+        (102, create_synthetic_bottle_frame(fill_ratio=0.84, cap_tilt_deg=5.2, label_tilt_deg=0.8)),
+        (103, create_synthetic_bottle_frame(fill_ratio=0.82, cap_tilt_deg=0.4, label_tilt_deg=-4.5)),
+    ]
+    for track_id, (frame, bbox) in scenarios:
+        yield track_id, frame, bbox
 
-            print(
-                {
-                    "bottle_track_id": track_id,
-                    "status": decision.status,
-                    "defects": decision.defects,
-                    "snapshot_path": snapshot_path,
-                    "api_response": api_res,
-                }
+
+def run_pipeline() -> None:
+    line_id = os.getenv("QC_LINE_ID", "LINE-01")
+    batch_id = os.getenv("QC_BATCH_ID", "BATCH-001")
+    source_path = os.getenv("QC_SOURCE_PATH")
+
+    analyzer = OpenCVBottleAnalyzer()
+    client = InspectionAPIClient()
+
+    for track_id, frame, bbox in iter_frames_from_source(source_path):
+        measurements, debug_boxes = analyzer.analyze_bottle(frame, bbox)
+        status, defects = evaluate_measurements(
+            measurements.fill_level_pct,
+            measurements.cap_angle_deg,
+            measurements.label_angle_deg,
+        )
+
+        snapshot_path: str | None = None
+        if defects:
+            saved = analyzer.save_annotated_snapshot(
+                frame_bgr=frame,
+                debug_boxes=debug_boxes,
+                measurements=measurements,
+                status=status,
+                defects=defects,
+                filename=f"{batch_id}_track_{track_id}.jpg",
             )
+            snapshot_path = str(saved)
+
+        api_response = client.send_inspection(
+            batch_id=batch_id,
+            bottle_track_id=track_id,
+            status=status,
+            defects=defects,
+            fill_level_pct=measurements.fill_level_pct,
+            cap_angle_deg=measurements.cap_angle_deg,
+            label_angle_deg=measurements.label_angle_deg,
+            line_id=line_id,
+            snapshot_path=snapshot_path,
+        )
+
+        print(
+            {
+                "bottle_track_id": track_id,
+                "status": status,
+                "defects": defects,
+                "measurements": {
+                    "fill_level_pct": measurements.fill_level_pct,
+                    "cap_angle_deg": measurements.cap_angle_deg,
+                    "label_angle_deg": measurements.label_angle_deg,
+                },
+                "snapshot_path": snapshot_path,
+                "api_response": api_response,
+            }
+        )
 
 
 if __name__ == "__main__":
-    main()
+    run_pipeline()
