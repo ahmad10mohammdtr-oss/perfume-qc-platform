@@ -64,3 +64,52 @@ perfume-qc-platform/
 ```bash
 cd backend-api
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+## مخطط تدفق البيانات
+
+<div dir="ltr">
+
+```mermaid
+flowchart LR
+    subgraph Sources["مصادر الإدخال"]
+        VID["ملف فيديو / كاميرا\n(QC_SOURCE_PATH)"]
+        SIM["سيناريو افتراضي\n(BATCH-001)"]
+    end
+
+    subgraph Vision["محرك الرؤية (vision-engine)"]
+        READ["قراءة الإطارات وتتبع الزجاجة\n(bottle_track_id)"]
+        ANALYZE["تحليل OpenCV والعتبات\nالتعبئة 92%-98% | الغطاء <= 3.0° | الملصق <= 2.5°"]
+        SNAP["حفظ لقطة عيب\nstorage/defects/*.jpg"]
+    end
+
+    subgraph Backend["الخادم الخلفي (backend-api / FastAPI)"]
+        API_POST["POST /api/v1/inspections"]
+        ALERT["مراقبة الأعطال المتتالية\nConsecutiveDefectMonitor"]
+        STATIC["تقديم الصور الثابتة\nGET /defects/..."]
+        API_GET["GET /api/v1/inspections\nGET /api/v1/alerts"]
+    end
+
+    subgraph Storage["التخزين الدائم"]
+        DB[("SQLite\nstorage/qc_platform.db\ninspections + alerts")]
+        DEF_DIR[("مجلد اللقطات\nstorage/defects")]
+    end
+
+    subgraph Frontend["الواجهة التفاعلية (frontend-web / Next.js)"]
+        UI["لوحة التحكم (page.tsx)\nإحصاءات، تصفية، ومعاينة اللقطات"]
+    end
+
+    VID --> READ
+    SIM --> READ
+    READ --> ANALYZE
+    ANALYZE -- "حالة REJECTED" --> SNAP
+    SNAP --> DEF_DIR
+    ANALYZE -- "حدث الفحص + مسار اللقطة" --> API_POST
+
+    API_POST --> DB
+    API_POST --> ALERT
+    ALERT -- "تنبيه متكرر" --> DB
+
+    UI -- "جلب السجلات والتنبيهات" --> API_GET
+    API_GET --> DB
+    UI -- "عرض صورة العيب" --> STATIC
+    STATIC --> DEF_DIR
