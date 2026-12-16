@@ -48,8 +48,89 @@ perfume-qc-platform/
 │   └── qc_platform.db
 └── README.md
 <div dir="rtl">
+vision-engine/: Reads frames from a video source or simulated default scenario, analyzes measurements via OpenCV, and saves defect snapshots to storage/defects.
 
-"Translate"
+backend-api/ (FastAPI + SQLite): Receives inspection results, validates payloads, persists records and alerts in storage/qc_platform.db, and serves defect images via /defects.
+
+frontend-web/ (Next.js + GSAP): Displays real-time KPIs, defect statistics, status and defect-type filtering, and a snapshot preview modal.
+
+docs/: System requirements and architectural documentation.
+
+Running the Backend
+Start the FastAPI server:
+
+Bash
+cd backend-api
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+Data Flow Diagram
+Mermaid
+flowchart LR
+    subgraph Sources["Input Sources"]
+        VID["Video File / Camera\n(QC_SOURCE_PATH)"]
+        SIM["Simulated Scenario\n(BATCH-001)"]
+    end
+
+    subgraph Vision["Vision Engine (vision-engine)"]
+        READ["Frame Acquisition & Bottle Tracking\n(bottle_track_id)"]
+        ANALYZE["OpenCV Analysis & Thresholds\nFill 92%-98% | Cap <= 3.0° | Label <= 2.5°"]
+        SNAP["Save Defect Snapshot\nstorage/defects/*.jpg"]
+    end
+
+    subgraph Backend["Backend API (backend-api / FastAPI)"]
+        API_POST["POST /api/v1/inspections"]
+        ALERT["Consecutive Defect Monitoring\nConsecutiveDefectMonitor"]
+        STATIC["Serve Static Images\nGET /defects/..."]
+        API_GET["GET /api/v1/inspections\nGET /api/v1/alerts"]
+    end
+
+    subgraph Storage["Persistent Storage"]
+        DB[("SQLite\nstorage/qc_platform.db\ninspections + alerts")]
+        DEF_DIR[("Snapshots Directory\nstorage/defects")]
+    end
+
+    subgraph Frontend["Interactive UI (frontend-web / Next.js)"]
+        UI["Dashboard (page.tsx)\nStats, Filtering & Snapshot Preview"]
+    end
+
+    VID --> READ
+    SIM --> READ
+    READ --> ANALYZE
+    ANALYZE -- "REJECTED status" --> SNAP
+    SNAP --> DEF_DIR
+    ANALYZE -- "Inspection event + snapshot path" --> API_POST
+    API_POST --> DB
+    API_POST --> ALERT
+    ALERT -- "Consecutive alert" --> DB
+    UI -- "Fetch records & alerts" --> API_GET
+    API_GET --> DB
+    UI -- "Load defect image" --> STATIC
+    STATIC --> DEF_DIR
+Customization, Services & Opportunities
+This project serves as a modular engineering foundation adaptable to production-line needs or broader software systems, and is open for customization requests, freelance work, or technical collaboration.
+
+What Can Be Customized & Implemented
+Visual Inspection Customization (OpenCV): Adjust thresholds and measurements, add new checks for different bottle geometries or products, and tune calibration for camera angle, lighting, and line speed.
+
+Backend & Integration (FastAPI + SQLite): Add API endpoints, customize alert rules or batch reports, and integrate with additional systems or databases.
+
+Dashboard Development (Next.js): Add metrics, reports, or review views tailored to supervisors and operations teams.
+
+Testing & Calibration: Evaluate on sample videos or real operating environments and document deployment and handover workflows.
+
+Readiness Note
+This version provides an extensible foundation for testing and development; deploying it on an active production line requires practical calibration for the specific camera setup, lighting, and workflow.
+
+Contact & Inquiries
+For customization inquiries, software collaboration, or opportunities, get in touch via:
+
+GitHub: ahmad10mohammdtr-oss
+
+Instagram: z2_ax1
+
+WhatsApp: +963 985422438
+
+"Translate to ARBIC"
+
 # نظام فحص جودة زجاجات العطور على خط الإنتاج
 
 منظومة متكاملة لأتمتة الفحص البصري لزجاجات العطور أثناء حركتها على خط الإنتاج، تقيس مستوى التعبئة واستقامة الغطاء والملصق باستخدام `OpenCV`، وترسل النتائج إلى خادم `FastAPI` مع تخزين دائم في `SQLite` وعرض لحظي تفاعلي عبر `Next.js`.
