@@ -1,5 +1,55 @@
+# Perfume Bottle Visual Quality Control Platform (`perfume-qc-platform`)
+
+An end-to-end automated visual quality control system for perfume production lines. The platform measures bottle fill level, cap alignment, and label angle using **OpenCV**, sends inspection events to a **FastAPI** backend with persistent storage in **SQLite**, and provides real-time monitoring through an interactive **Next.js** dashboard.
+
+## Idea & Workflow
+
+Manual inspection on high-speed filling lines relies heavily on operator attention and can miss recurring defects. This system provides an end-to-end pipeline starting from a video feed or simulated test scenarios in `vision-engine`, computing geometric measurements for each bottle, saving annotated snapshots of rejected bottles in `storage/defects`, sending events to **FastAPI** to monitor consecutive defects and persist records in **SQLite**, and displaying live analytics, filtering, statistics, and snapshot previews in **Next.js**.
+
+## Inspection Criteria & Thresholds
+
+- **Fill Level:** Within `92.0%` to `98.0%` (`UNDERFILLED` / `OVERFILLED`).
+- **Cap Angle:** Within `±3.0°` (`MISALIGNED_CAP`).
+- **Label Angle:** Within `±2.5°` (`MISALIGNED_LABEL`).
+- **Consecutive Alerts:** Tracks repeated occurrences of the same defect across consecutive bottles to alert supervisors.
+
+## Project Structure
+
+```text
+perfume-qc-platform/
+├── docs/
+│   ├── requirements.md
+│   └── architecture.md
+├── vision-engine/
+│   ├── app/
+│   │   ├── vision/
+│   │   │   └── opencv_analyzer.py
+│   │   └── main.py
+│   └── tests/
+├── backend-api/
+│   ├── app/
+│   │   ├── api/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   ├── db.py
+│   │   └── main.py
+│   └── tests/
+├── frontend-web/
+│   ├── src/
+│   │   ├── app/
+│   │   │   └── page.tsx
+│   │   ├── components/
+│   │   └── lib/
+│   └── package.json
+├── storage/
+│   ├── defects/
+│   ├── samples/
+│   └── qc_platform.db
+└── README.md
 <div dir="rtl">
 
+"Translate"
 # نظام فحص جودة زجاجات العطور على خط الإنتاج
 
 منظومة متكاملة لأتمتة الفحص البصري لزجاجات العطور أثناء حركتها على خط الإنتاج، تقيس مستوى التعبئة واستقامة الغطاء والملصق باستخدام `OpenCV`، وترسل النتائج إلى خادم `FastAPI` مع تخزين دائم في `SQLite` وعرض لحظي تفاعلي عبر `Next.js`.
